@@ -1,326 +1,233 @@
 # LenDenClub Lending Automation — TypeScript + Playwright
 
-This project is a Playwright migration of the existing `abikananda/lending-automation` Selenium implementation. The browser workflow was preserved where the repository provided concrete behavior, while database, Gmail/OTP, Drools, and persistence responsibilities were moved behind REST API clients as required by the migration prompt.
+This project automates the LenDenClub browser workflow while keeping lender/session data, OTP retrieval, borrower evaluation, NPA checks and persistence behind the Spring Boot backend.
 
-## Architecture
+## Prerequisites
 
-```text
-                    TypeScript + Playwright
-                             |
-                 +-----------+-----------+
-                 |                       |
-              Browser                 REST API
-                 |                       |
-                 v                       v
-        LenDenClub UI             Spring Boot Backend
-                                         |
-                                         v
-                                       MySQL
+Install these before running the project:
+
+- Node.js 22+
+- npm
+- Chromium for Playwright
+- LenDenClub risk-engine/backend running locally
+
+The default backend URL is `http://localhost:8080`.
+
+## Initial setup
+
+Clone the repository and install dependencies:
+
+```powershell
+git clone https://github.com/abikananda/lending-automation-playwright.git
+cd lending-automation-playwright
+npm ci
+npx playwright install chromium
 ```
 
-### Playwright owns
-
-- Login page interaction
-- OTP entry/verification
-- Manual lending navigation
-- Filters and sorting
-- Borrower cards and borrower detail panel
-- UI field extraction and normalization
-- Investment slider
-- Add Loan
-- Continue
-- Success URL validation
-- Browser screenshots/traces/video through Playwright
-
-### Backend owns
-
-- Lender/session data
-- OTP retrieval
-- Borrower evaluation
-- Rule/business logic
-- Database access
-- Persistence/report storage when endpoints are exposed
-
-No MySQL driver, Gmail client, or Drools engine is included in this project.
-
-## Selenium migration analysis
-
-The current Selenium repository contains:
-
-- `P2PAutomation` — sequential rule execution and wallet tracking
-- `LendingOrchestrator` — login, rule-specific loan-list navigation, filtering, scraping, finalization, reporting
-- `LoginService` — phone/OTP login and navigation to live/repeated/fast/daily/monthly loan lists
-- `FilterAndSortService` — filter selections and five sort operations
-- `BorrowerScraper` — scrolling, card detection, borrower opening, NPA/current-lending filtering, rule evaluation, Add Loan
-- `BorrowerDetailParser` — four borrower panels and UI field extraction
-- `SliderHandler` — slider min/max/step inspection and multi-strategy adjustment/verification
-- `LendingFinalizer` — final lending action and success validation
-- `ExecutionMetrics` / `ReportGenerator` — execution reporting
-
-The repository also contains direct DB access and Gmail OTP reading. Those responsibilities are deliberately **not** copied into this project.
-
-## Selenium → Playwright mapping
-
-| Existing Selenium | New Playwright |
-|---|---|
-| `P2PAutomation.java` | `src/tests/lending.spec.ts` + `LendingWorkflowService` |
-| `LendingOrchestrator.java` | `LendingWorkflowService.ts` |
-| `LoginService.java` | `LoginPage.ts` + `LoginService.ts` |
-| `LendenClubOtpReader.java` | `OtpApiClient.ts` |
-| `DBService.java` | `PersistenceApiClient.ts` |
-| `FilterAndSortService.java` | `ManualLendingPage.ts` |
-| `BorrowerScraper.java` | `ManualLendingPage.ts` + `BorrowerPanel.ts` + `BorrowerService.ts` |
-| `BorrowerDetailParser.java` | `BorrowerPanel.ts` |
-| `SliderHandler.java` | `BorrowerPanel.setInvestmentAmount()` |
-| `LendButtonHandler.java` | `ManualLendingPage.clickContinue()` |
-| `SuccessValidator.java` | `ManualLendingPage.validateSuccess()` |
-| `ExecutionMetrics.java` | `ExecutionReport.ts` |
-| `ReportGenerator.java` | Playwright HTML report + `ExecutionReport` persistence |
-| Drools engine/rules | Backend evaluation API |
-
-## UI behavior migrated
-
-### Login
-
-The existing selectors are preserved:
-
-- `input[name="phone"]`
-- `#otp`
-- `Send OTP`
-- `button[type="submit"]` with `Verify OTP`
-- post-login URL containing `/manual-lending`
-
-### Rule-specific navigation
-
-The old Selenium implementation used rule-name/config flags to choose:
-
-- repeated borrowers
-- filling-fast loans
-- daily repayment loans
-- monthly repayment loans
-- live loans
-
-The new `LendingRuleService` keeps the backend-provided rule order and derives only the UI filter/navigation flags. It does **not** evaluate the actual lending rule.
-
-### Filters
-
-Migrated from the Selenium implementation:
-
-- Select All
-- Salaried vs Self-employed
-- Remove up-to-₹25,000 option
-- Low/medium/high-risk specific exclusions
-- LenDenClub Score: Higher to Lower
-- Loan amount: Lower to Higher
-- Tenure: Lower to Higher
-- Income: Higher to Lower
-- Interest Rate: Higher to Lower
-- Apply
-
-### Borrower extraction
-
-The existing four panels are preserved:
-
-1. Risk Category & Score
-2. Professional Details
-3. Personal Details
-4. Loan Details
-
-The new model also includes `emi` because the target evaluation API requires it. The old Selenium parser did **not** extract EMI, so the Playwright version expects an EMI field in the current UI and fails the borrower if it is absent rather than silently sending zero.
-
-### Slider
-
-The old Selenium implementation inspected `min`, `max`, `step`, and current value. The Playwright implementation does the same and uses keyboard movement against the range input. It refuses to silently clamp or round an evaluation amount that cannot be represented by the slider step.
-
-### Financial-action safety
-
-- Wallet is checked before every investment.
-- Add Loan is not blindly retried.
-- Continue is not blindly retried.
-- A borrower-specific failure captures a screenshot and continues.
-- Critical workflow/API failures stop the workflow.
-- Borrowers are processed sequentially (`workers: 1`).
-
-## API integration
-
-### Lender data
-
-```http
-GET /api/lender/data
-```
-
-Expected structure follows the migration prompt:
-
-```json
-{
-  "sessionId": "LS-...",
-  "lender": {
-    "lenderId": "...",
-    "name": "...",
-    "walletAmount": 10000,
-    "username": "...",
-    "mobileNumber": "...",
-    "otpUsername": "...",
-    "lendingRules": ["RULE_A", "RULE_B"],
-    "active": true
-  },
-  "session": {
-    "status": "STARTED",
-    "startedAt": "..."
-  }
-}
-```
-
-### OTP
-
-```http
-GET /api/fetchOtp/{identifier}
-```
-
-The client supports a plain OTP string and `{ "otp": "..." }` / `{ "code": "..." }` responses.
-
-OTP is never logged.
-
-### Evaluation
-
-```http
-POST /api/borrower/evaluate/{rule}
-```
-
-The request includes `sessionId` and the normalized borrower fields. The response must contain:
-
-- `loanId`
-- `sessionId`
-- `decision`
-- `riskLevel`
-- `investmentAmount`
-- `rule`
-- `reason`
-- `evaluationId`
-
-Playwright only acts on `decision`; it does not calculate risk or implement lending rules.
-
-### Persistence
-
-Persistence endpoints are intentionally configurable through `.env`:
-
-```text
-PERSIST_BORROWER_PATH
-PERSIST_EVALUATION_PATH
-PERSIST_INVESTMENT_PATH
-PERSIST_SESSION_PATH
-PERSIST_RESULT_PATH
-```
-
-If an endpoint is blank, the corresponding persistence call is skipped. No direct database fallback is implemented.
-
-## Environment
-
-Copy `.env.example` to `.env` and configure:
+Create `.env` from `.env.example` and configure the required values. Each Playwright process must specify the lender by `lender.username`:
 
 ```env
-LENDENCLUB_URL=https://app.lendenclub.com
+LENDER_USERNAME=abikananda
 BACKEND_URL=http://localhost:8080
-HEADLESS=false
-SLOW_MO=100
-API_TIMEOUT=30000
-UI_TIMEOUT=30000
-LENDING_SUCCESS_URL_PATTERN=manual-lending-success
 ```
 
-## Install
+If backend API-key authentication is enabled, also configure:
 
-```bash
-npm install
-npx playwright install
+```env
+BACKEND_API_KEY=<your-api-key>
+BACKEND_AUTH_HEADER=X-API-Key
 ```
 
-## How to run the project
+Do not commit secrets or your local `.env` file.
 
-### 1. Create or refresh the saved LenDenClub login session
+## Build and validate
 
-Run this only the first time, or whenever the saved LenDenClub session expires:
+Type-check the TypeScript project without executing the lending workflow:
 
-```bash
-npm run auth
-```
-
-This performs the OTP login once and saves the authenticated browser state locally under `playwright/.auth/`.
-
-### 2. Run the lending automation
-
-```bash
-npm test
-```
-
-Normal runs reuse the saved LenDenClub authentication state, so OTP login is not repeated.
-
-### 3. Run in explicit headed mode
-
-```bash
-npm run test:headed
-```
-
-### 4. Run in Playwright debug mode
-
-```bash
-npm run test:debug
-```
-
-### 5. Build / type-check
-
-```bash
+```powershell
 npm run build
 ```
 
-### 6. Lint
+Run ESLint:
 
-```bash
+```powershell
 npm run lint
 ```
 
-### 7. Format / verify formatting
+Optional formatting checks:
 
-```bash
-npm run format
+```powershell
 npm run format:check
 ```
 
-If a normal run fails with:
+To automatically format files locally:
 
-```text
-Saved LenDenClub session is missing or expired. Run: npm run auth
+```powershell
+npm run format
 ```
 
-refresh the login state once:
+`npm run build` and `npm run lint` are safe validation commands. They do not execute the live lending workflow.
 
-```bash
+## Runtime lender selection
+
+Each Playwright process selects one lender by `lender.username`:
+
+```powershell
+$env:LENDER_USERNAME='abikananda'
+```
+
+The backend request is:
+
+```http
+GET /api/lender/data?username=abikananda
+```
+
+The backend creates a lender-specific `lending_session` and returns the configured investment amount and lending rules from that lender's enabled `investment_config` row.
+
+## Authenticate a lender
+
+Each username owns a separate Playwright storage-state file:
+
+```text
+playwright/.auth/abikananda.json
+playwright/.auth/seconduser.json
+```
+
+Before the first lending run for a username, authenticate it:
+
+```powershell
+$env:LENDER_USERNAME='abikananda'
 npm run auth
 ```
 
-and then run the project again:
+Run this command again whenever that lender's saved LenDenClub browser session expires.
 
-```bash
+The authentication setup retrieves the selected lender from the backend, performs the LenDenClub login/OTP flow and saves that browser session under the username-specific auth-state file.
+
+## Run the lending workflow
+
+> **Warning:** the lending test can perform real financial actions. Do not run it merely to verify that the project compiles.
+
+Make sure:
+
+1. The backend is running and healthy.
+2. The lender has an enabled `investment_config` row with the intended amount and lending rules.
+3. `LENDER_USERNAME` points to the intended lender.
+4. That username has a valid saved browser authentication state.
+
+Then run:
+
+```powershell
+$env:LENDER_USERNAME='abikananda'
 npm test
 ```
 
-## Reports
+For an explicitly headed run:
 
-Playwright generates:
+```powershell
+$env:LENDER_USERNAME='abikananda'
+npm run test:headed
+```
 
-- HTML report: `playwright-report/`
-- screenshots/traces/video on failures: `test-results/`
-- optional backend execution result through `PERSIST_RESULT_PATH`
+For Playwright debugging:
 
-## Important assumptions / items to verify against the current UI/backend
+```powershell
+$env:LENDER_USERNAME='abikananda'
+npm run test:debug
+```
 
-1. The migration prompt defines the three backend APIs for lender data, OTP, and evaluation. The repository itself does not expose those Spring Boot API implementations, so response compatibility was based on the supplied API contract.
-2. Persistence endpoint paths were not present in the Selenium repository. They are therefore configuration-driven and are not invented.
-3. The Selenium repository's borrower parser does not extract EMI, while the supplied evaluation API contract requires EMI. The new automation treats missing EMI as a borrower extraction failure.
-4. The old `LendButtonHandler` actually clicks `Continue`; there is no separate Selenium implementation of a second UI `Lend` action in that class. The Playwright project preserves this observed behavior as `clickContinue()`.
-5. The Selenium slider implementation finalizes a rule after selecting loans. The migration prompt explicitly requires slider → Add Loan per borrower, so the Playwright workflow follows that financial-action sequence while retaining the same slider constraints and verification philosophy.
-6. Exact selectors are migrated from the current Selenium code. Because LenDenClub is a live application, selector changes should be validated with a real headed run before production execution.
+The normal lending workflow is intentionally not executed by CI because it can perform real investments.
 
-## Validation performed here
+## Recommended local workflow
 
-All 25 TypeScript source files were parsed successfully with the installed TypeScript compiler's transpiler. A full `npm run build` could not be completed in this environment because dependencies were not installed; `npm install` timed out before creating `node_modules`. Run the install commands above locally, then run `npm run build` and `npm test`.
+For a fresh checkout:
+
+```powershell
+npm ci
+npx playwright install chromium
+npm run build
+npm run lint
+
+$env:LENDER_USERNAME='abikananda'
+npm run auth
+
+# Run only after verifying the backend investment configuration.
+npm test
+```
+
+For subsequent runs when dependencies and authentication have not changed:
+
+```powershell
+npm run build
+npm run lint
+
+$env:LENDER_USERNAME='abikananda'
+npm test
+```
+
+## Parallel lenders
+
+Run different usernames in separate terminals. Each process remains internally sequential (`workers: 1`), while independent lender processes can run concurrently.
+
+Terminal 1:
+
+```powershell
+$env:LENDER_USERNAME='abikananda'
+npm test
+```
+
+Terminal 2:
+
+```powershell
+$env:LENDER_USERNAME='seconduser'
+npm test
+```
+
+Each process has separate browser cookies/storage, backend sessions and output directories.
+
+## Reports and failure artifacts
+
+Reports and test artifacts are isolated by username:
+
+```text
+playwright-report/<username>/
+test-results/<username>/
+```
+
+For example:
+
+```text
+playwright-report/abikananda/
+test-results/abikananda/
+```
+
+Open the generated Playwright HTML report with:
+
+```powershell
+npx playwright show-report playwright-report/abikananda
+```
+
+Replace `abikananda` with the username used for that run.
+
+## Borrower panel data
+
+The borrower extractor reads the existing evaluation fields plus these confirmed additional UI fields:
+
+- `Loan` -> `Type`
+- `Loan` -> `Repayment Frequency`
+- `Personal` -> `Gender`
+- `Risk Category & Score` -> `Risk Category`
+
+These additional fields are sent to the backend for persistence only. They do not change Drools evaluation or investment decisions.
+
+## Safety
+
+- Playwright does not read or write MySQL directly.
+- Backend evaluation remains the source of lending decisions.
+- Active NPA borrowers are loaded once per workflow run and block Add Loan after an `INVEST` evaluation.
+- Add Loan and Continue are not blindly retried.
+- Wallet/config checks happen before investment.
+- A missing or expired username-specific browser state fails the run instead of reusing another lender's authentication.
+- Use `npm run build` and `npm run lint` for non-financial code validation; do not use `npm test` as a build check.
+
+See `docs/INVESTMENT_CONFIG.md` and `docs/PARALLEL_LENDERS.md` for additional setup examples.

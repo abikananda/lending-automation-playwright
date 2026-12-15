@@ -16,6 +16,10 @@ export interface Borrower {
   borrowerType: string;
   repeated: boolean;
   trusted?: boolean;
-  name?: string;
+  name: string;
   lendingAmount?: number;
+  loanType?: string;
+  repaymentFrequency?: string;
+  gender?: string;
+  riskCategory?: string;
 }
