@@ -37,6 +37,13 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Cross-repository API contract tests
+        if: vars.BACKEND_CONTRACT_URL != '' && vars.RISK_ENGINE_CONTRACT_URL != ''
+        env:
+          BACKEND_CONTRACT_URL: ${{ vars.BACKEND_CONTRACT_URL }}
+          RISK_ENGINE_CONTRACT_URL: ${{ vars.RISK_ENGINE_CONTRACT_URL }}
+        run: npm run test:contract
+
       - name: Lint
         run: npm run lint
 
