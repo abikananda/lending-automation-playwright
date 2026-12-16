@@ -1,6 +1,18 @@
 # LenDenClub Lending Automation — TypeScript + Playwright
 
-This project automates the LenDenClub browser workflow while keeping lender/session data, OTP retrieval, borrower evaluation, NPA checks and persistence behind the Spring Boot backend.
+This project automates the LenDenClub browser workflow while keeping lender/session data, OTP retrieval, borrower evaluation, NPA checks and persistence behind the Spring Boot risk engine.
+
+## Local service ports
+
+Run the services on separate ports:
+
+| Service | Default URL |
+|---|---|
+| Dashboard backend | http://localhost:8080 |
+| Risk engine | http://localhost:8081 |
+| Angular frontend | http://localhost:4200 |
+
+The Playwright client connects to the risk engine on port 8081 by default. Override it with `BACKEND_URL` when required.
 
 ## Prerequisites
 
@@ -10,8 +22,6 @@ Install these before running the project:
 - npm
 - Chromium for Playwright
 - LenDenClub risk-engine/backend running locally
-
-The default backend URL is `http://localhost:8080`.
 
 ## Initial setup
 
@@ -28,7 +38,7 @@ Create `.env` from `.env.example` and configure the required values. Each Playwr
 
 ```env
 LENDER_USERNAME=abikananda
-BACKEND_URL=http://localhost:8080
+BACKEND_URL=http://localhost:8081
 ```
 
 If backend API-key authentication is enabled, also configure:
@@ -110,7 +120,7 @@ The authentication setup retrieves the selected lender from the backend, perform
 
 Make sure:
 
-1. The backend is running and healthy.
+1. The risk engine is running and healthy on port 8081 (or the configured `BACKEND_URL`).
 2. The lender has an enabled `investment_config` row with the intended amount and lending rules.
 3. `LENDER_USERNAME` points to the intended lender.
 4. That username has a valid saved browser authentication state.
