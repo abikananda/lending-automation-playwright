@@ -30,9 +30,6 @@ class UncertainFinancialStateError extends Error {
 interface VisibleBorrowerCard {
   index: number;
   name: string;
-  loanAmount: string;
-  tenure: string;
-  apr: string;
   card: Locator;
 }
 
@@ -147,7 +144,7 @@ export class LendingWorkflowService {
           processedCardIndexes.add(visibleBorrower.index);
           const borrowerName = visibleBorrower.name;
           logger.debug(
-            `Processing currently rendered borrower for ${rule} on traversal ${traversalPass}: ${borrowerName} cardIndex=${visibleBorrower.index} loanAmount=${visibleBorrower.loanAmount} tenure=${visibleBorrower.tenure} apr=${visibleBorrower.apr}`,
+            `Processing currently rendered borrower for ${rule} on traversal ${traversalPass}: ${borrowerName} cardIndex=${visibleBorrower.index}`,
           );
 
           let panel;
