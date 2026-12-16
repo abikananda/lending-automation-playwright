@@ -22,7 +22,7 @@ function boolEnv(name: string, fallback: boolean): boolean {
 
 export const config = {
   lendenClubUrl: required('LENDENCLUB_URL', 'https://app.lendenclub.com'),
-  backendUrl: required('BACKEND_URL', 'http://localhost:8080'),
+  backendUrl: required('BACKEND_URL', 'http://localhost:8081'),
   username: required('LENDER_USERNAME'),
   backendApiKey: required('BACKEND_API_KEY'),
   backendAuthHeader: required('BACKEND_AUTH_HEADER', 'X-API-Key'),
