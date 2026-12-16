@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { ApiError } from '../api/BaseApiClient';
 import { EvaluationApiClient } from '../api/EvaluationApiClient';
@@ -28,7 +27,7 @@ class UncertainFinancialStateError extends Error {
 }
 
 interface VisibleBorrowerCard {
-  hash: string;
+  index: number;
   name: string;
   loanAmount: string;
   tenure: string;
@@ -106,7 +105,8 @@ export class LendingWorkflowService {
         await ui.openLoanListForRule(rule);
         await ui.applyFiltersAndSort(this.ruleService.getUiOptions(rule));
 
-        const processedBorrowerHashes = new Set<string>();
+        const processedCardIndexes = new Set<number>();
+        const processedLoanIds = new Set<string>();
         const maxConsecutiveNoNewBorrowers = 5;
         let consecutiveNoNewBorrowers = 0;
         let traversalPass = 0;
@@ -122,7 +122,7 @@ export class LendingWorkflowService {
 
           if (Date.now() - ruleStartedAt >= LendingWorkflowService.RULE_TRAVERSAL_TIMEOUT_MS) {
             logger.info(
-              `Rule ${rule} reached the 15-minute traversal limit after ${processedBorrowerHashes.size} borrower fingerprint(s); stopping scan and finalizing selected loans`,
+              `Rule ${rule} reached the 15-minute traversal limit after ${processedCardIndexes.size} borrower card(s); stopping scan and finalizing selected loans`,
             );
             break;
           }
@@ -130,7 +130,7 @@ export class LendingWorkflowService {
           traversalPass += 1;
           this.throwIfBrowserClosed();
 
-          const visibleBorrower = await this.getNextVisibleBorrowerCard(ui, processedBorrowerHashes);
+          const visibleBorrower = await this.getNextVisibleBorrowerCard(ui, processedCardIndexes);
 
           if (!visibleBorrower) {
             consecutiveNoNewBorrowers += 1;
@@ -146,10 +146,10 @@ export class LendingWorkflowService {
           }
 
           consecutiveNoNewBorrowers = 0;
-          processedBorrowerHashes.add(visibleBorrower.hash);
+          processedCardIndexes.add(visibleBorrower.index);
           const borrowerName = visibleBorrower.name;
           logger.debug(
-            `Processing currently rendered borrower for ${rule} on traversal ${traversalPass}: ${borrowerName} fingerprint=${visibleBorrower.hash.slice(0, 12)} loanAmount=${visibleBorrower.loanAmount} tenure=${visibleBorrower.tenure} apr=${visibleBorrower.apr}`,
+            `Processing currently rendered borrower for ${rule} on traversal ${traversalPass}: ${borrowerName} cardIndex=${visibleBorrower.index} loanAmount=${visibleBorrower.loanAmount} tenure=${visibleBorrower.tenure} apr=${visibleBorrower.apr}`,
           );
 
           let panel;
@@ -162,6 +162,16 @@ export class LendingWorkflowService {
             logger.info(
               `Borrower ${ruleParsedBorrowers} fetched data for ${rule}: ${borrower.name} (${borrower.loanId})`,
             );
+
+            if (processedLoanIds.has(borrower.loanId)) {
+              skipped += 1;
+              const reason = 'Loan ID already processed in this rule; duplicate evaluation prevented';
+              logger.warn(`Skipping repeated loanId=${borrower.loanId} rule=${rule}`);
+              records.push({ rule, loanId: borrower.loanId, borrowerName: borrower.name, status: 'SKIPPED', reason });
+              await panel.close();
+              continue;
+            }
+            processedLoanIds.add(borrower.loanId);
 
             if (selectedLoanIds.has(borrower.loanId)) {
               skipped += 1;
@@ -273,9 +283,9 @@ export class LendingWorkflowService {
           }
         }
 
-        totalBorrowers += processedBorrowerHashes.size;
+        totalBorrowers += processedCardIndexes.size;
         logger.info(
-          `Finished parsing borrowers for ${rule}: ${ruleParsedBorrowers} borrower(s) fetched successfully from ${processedBorrowerHashes.size} discovered borrower fingerprint(s)`,
+          `Finished parsing borrowers for ${rule}: ${ruleParsedBorrowers} borrower(s) fetched successfully from ${processedCardIndexes.size} discovered borrower card(s)`,
         );
 
         if (ruleBorrowerFailures > 0) {
@@ -377,7 +387,7 @@ export class LendingWorkflowService {
 
   private async getNextVisibleBorrowerCard(
     ui: ManualLendingPage,
-    processedBorrowerHashes: Set<string>,
+    processedCardIndexes: Set<number>,
   ): Promise<VisibleBorrowerCard | undefined> {
     const cards = await ui.getCardLocator();
     const summaries = await cards.evaluateAll((elements) =>
@@ -388,51 +398,25 @@ export class LendingWorkflowService {
         const paragraphs = Array.from(element.querySelectorAll('p')).map((paragraph) =>
           (paragraph.textContent ?? '').trim(),
         );
-        const valueAfterLabel = (label: string): string | undefined => {
-          const labelIndex = paragraphs.findIndex((value) => value === label);
-          return labelIndex >= 0 ? paragraphs[labelIndex + 1]?.trim() || undefined : undefined;
-        };
-
         const name = (
           element.querySelector('div.css-69i1ev p.MuiTypography-root')?.textContent ?? paragraphs[0] ?? ''
         ).trim();
-        const loanAmount = valueAfterLabel('Loan Approved');
-        const apr = valueAfterLabel('Interest rate (p.a)');
-        const tenure = valueAfterLabel('Tenure');
 
-        return { index, name, loanAmount, tenure, apr };
+        return { index, name };
       }),
     );
 
     for (const summary of summaries) {
-      if (!summary?.name) continue;
-
-      if (!summary.loanAmount || !summary.apr || !summary.tenure) {
-        logger.warn(`Skipping borrower card with incomplete fingerprint fields: ${summary.name}`);
-        continue;
-      }
-
-      const hash = this.borrowerCardHash(summary.name, summary.loanAmount, summary.tenure, summary.apr);
-      if (processedBorrowerHashes.has(hash)) continue;
+      if (!summary?.name || processedCardIndexes.has(summary.index)) continue;
 
       return {
-        hash,
+        index: summary.index,
         name: summary.name,
-        loanAmount: summary.loanAmount,
-        tenure: summary.tenure,
-        apr: summary.apr,
         card: cards.nth(summary.index),
       };
     }
 
     return undefined;
-  }
-
-  private borrowerCardHash(name: string, loanAmount: string, tenure: string, apr: string): string {
-    const canonical = [name, loanAmount, tenure, apr]
-      .map((value) => value.trim().toLowerCase().replace(/\s+/g, ' '))
-      .join('|');
-    return createHash('sha256').update(canonical, 'utf8').digest('hex');
   }
 
   private async openBorrowerCard(card: Locator): Promise<BorrowerPanel> {
