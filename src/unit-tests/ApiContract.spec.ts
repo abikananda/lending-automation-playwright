@@ -36,6 +36,10 @@ test('dashboard backend and risk engine expose compatible service contracts', as
     '/api/v1/reports/investment-reconciliation',
     '/api/v1/imports/{id}',
     '/api/v1/imports/{id}/rows',
+    '/api/v1/loans/{loanId}/repayment-history',
+    '/api/v1/reports/reconciliation-exceptions',
+    '/api/v1/reports/portfolio-trend',
+    '/api/v1/reports/business-day',
   ]);
   await inspectService(riskEngine!, [
     '/api/borrower/evaluate',
