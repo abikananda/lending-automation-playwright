@@ -29,5 +29,6 @@ export function matchNpaBorrower(name: string, borrowers: NpaBorrower[]): NpaBor
 
   if (matches.length === 0) return { kind: 'NONE' };
   if (matches.length > 1) return { kind: 'AMBIGUOUS', borrowers: matches };
-  return { kind: 'MATCH', borrower: matches[0] };
+  const borrower = matches.at(0);
+  return borrower ? { kind: 'MATCH', borrower } : { kind: 'NONE' };
 }
