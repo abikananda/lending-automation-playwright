@@ -1,0 +1,39 @@
+name: Operational health monitoring
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate monitoring configuration
+        env:
+          BACKEND_HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+          RISK_ENGINE_HEALTH_URL: ${{ vars.RISK_ENGINE_HEALTH_URL }}
+        run: |
+          if [ -z "$BACKEND_HEALTH_URL" ] && [ -z "$RISK_ENGINE_HEALTH_URL" ]; then
+            echo "::warning::Set BACKEND_HEALTH_URL and/or RISK_ENGINE_HEALTH_URL in repository Actions Variables."
+          fi
+      - name: Check dashboard backend
+        if: vars.BACKEND_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+        run: |
+          curl --fail --silent --show-error -D headers.txt -o health.json "$HEALTH_URL"
+          jq -e '.status == "UP"' health.json
+          grep -Eiq '^X-Correlation-Id:' headers.txt
+      - name: Check risk engine
+        if: vars.RISK_ENGINE_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.RISK_ENGINE_HEALTH_URL }}
+        run: |
+          curl --fail --silent --show-error -D headers.txt -o health.json "$HEALTH_URL"
+          jq -e '.status == "UP"' health.json
+          grep -Eiq '^X-Correlation-Id:' headers.txt
