@@ -10,6 +10,7 @@ import type { Borrower } from '../models/Borrower';
 import type { EvaluationResponse } from '../models/EvaluationResponse';
 import type { BorrowerExecutionRecord, ExecutionReport } from '../models/ExecutionReport';
 import type { NpaBorrower } from '../models/NpaBorrower';
+import { matchNpaBorrower } from './NpaBorrowerMatcher';
 import { BorrowerPanel } from '../pages/BorrowerPanel';
 import { ManualLendingPage } from '../pages/ManualLendingPage';
 import { captureFailure } from '../utils/ScreenshotUtils';
@@ -62,10 +63,7 @@ export class LendingWorkflowService {
     await this.persistenceService.session(lenderData);
 
     const npaBorrowers = await this.npaBorrowerApi.getActiveBorrowers();
-    const npaBorrowersByName = new Map<string, NpaBorrower>(
-      npaBorrowers.map((borrower) => [this.normalizeBorrowerName(borrower.borrowerName), borrower]),
-    );
-    logger.info(`Loaded ${npaBorrowersByName.size} active NPA borrower(s) for this run`);
+    logger.info(`Loaded ${npaBorrowers.length} active NPA borrower(s) for this run`);
 
     await this.ensureReusableAuthenticatedSession();
 
@@ -200,19 +198,23 @@ export class LendingWorkflowService {
               continue;
             }
 
-            const npaBorrower = npaBorrowersByName.get(this.normalizeBorrowerName(borrower.name));
-            if (npaBorrower) {
+            const npaMatch = matchNpaBorrower(borrower.name, npaBorrowers);
+            if (npaMatch.kind !== 'NONE') {
               skipped += 1;
-              const reason = `NPA borrower matched; investment blocked (NPA id=${npaBorrower.id})`;
+              const reason = npaMatch.kind === 'MATCH'
+                ? `NPA borrower matched; investment blocked (NPA id=${npaMatch.borrower.id})`
+                : `Ambiguous NPA identity; investment blocked for manual review (NPA ids=${npaMatch.borrowers.map((item) => item.id).join(',')})`;
               logger.warn(
-                `NPA BLOCK borrower=${borrower.name} loanId=${borrower.loanId} npaId=${npaBorrower.id}`,
+                `NPA BLOCK borrower=${borrower.name} loanId=${borrower.loanId} match=${npaMatch.kind}`,
               );
-              try {
-                await this.npaBorrowerApi.recordHit(npaBorrower.id, lenderData.sessionId, borrower.loanId);
-              } catch (error) {
-                logger.error(
-                  `NPA borrower was blocked but hit-count update failed npaId=${npaBorrower.id} loanId=${borrower.loanId}: ${error instanceof Error ? error.message : String(error)}`,
-                );
+              if (npaMatch.kind === 'MATCH') {
+                try {
+                  await this.npaBorrowerApi.recordHit(npaMatch.borrower.id, lenderData.sessionId, borrower.loanId);
+                } catch (error) {
+                  logger.error(
+                    `NPA borrower was blocked but hit-count update failed npaId=${npaMatch.borrower.id} loanId=${borrower.loanId}: ${error instanceof Error ? error.message : String(error)}`,
+                  );
+                }
               }
               records.push({
                 rule,
@@ -441,10 +443,6 @@ export class LendingWorkflowService {
     return /target page, context or browser has been closed|test timeout of \d+ms exceeded|playwright page is closed/i.test(
       message,
     );
-  }
-
-  private normalizeBorrowerName(name: string): string {
-    return name.trim().toLowerCase();
   }
 
   private async ensureReusableAuthenticatedSession(): Promise<void> {
