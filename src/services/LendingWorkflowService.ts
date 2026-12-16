@@ -9,7 +9,6 @@ import { config } from '../config/Config';
 import type { Borrower } from '../models/Borrower';
 import type { EvaluationResponse } from '../models/EvaluationResponse';
 import type { BorrowerExecutionRecord, ExecutionReport } from '../models/ExecutionReport';
-import type { NpaBorrower } from '../models/NpaBorrower';
 import { matchNpaBorrower } from './NpaBorrowerMatcher';
 import { BorrowerPanel } from '../pages/BorrowerPanel';
 import { ManualLendingPage } from '../pages/ManualLendingPage';
