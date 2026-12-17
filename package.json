@@ -12,7 +12,8 @@
     "build": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:contract": "playwright test --config=playwright.unit.config.ts src/unit-tests/ApiContract.spec.ts"
   },
   "dependencies": {
     "axios": "^1.11.0",
