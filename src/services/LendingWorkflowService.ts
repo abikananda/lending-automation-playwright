@@ -305,12 +305,15 @@ export class LendingWorkflowService {
           }
           this.throwIfBrowserClosed();
           await ui.setInvestmentAmount(ruleInvestmentAmount);
-          await ui.clickContinue();
           try {
+            // Continue commits the selected loans. Treat both a click failure and a
+            // missing success confirmation as uncertain because the platform may have
+            // accepted the financial action before the browser reported an error.
+            await ui.clickContinue();
             await ui.validateSuccess();
           } catch (error) {
             throw new UncertainFinancialStateError(
-              `Continue was clicked for rule ${rule}, but lending success could not be confirmed. Workflow stopped to avoid a duplicate financial action.`,
+              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.`,
               { cause: error },
             );
           }
