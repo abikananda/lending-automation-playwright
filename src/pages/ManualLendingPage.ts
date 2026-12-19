@@ -162,55 +162,77 @@ export class ManualLendingPage {
     await this.page.evaluate(() => window.scrollBy(0, window.innerHeight)).catch(() => undefined);
   }
 
-  private async collectVisibleBorrowers(seen: Set<string>, result: BorrowerSummary[]): Promise<void> {
+  async getVisibleBorrowers(): Promise<BorrowerSummary[]> {
     const cards = this.page.locator(this.cardLocator);
+    const result: BorrowerSummary[] = [];
     const count = await cards.count();
 
     for (let i = 0; i < count; i += 1) {
       const card = cards.nth(i);
-      const name = (await card.locator('div.css-69i1ev p.MuiTypography-root').first().innerText().catch(async () =>
-        card.locator("xpath=.//div[contains(@class,'css-69i1ev')]//p[1]").innerText(),
-      )).trim();
-
-      if (!name || seen.has(name)) continue;
-      seen.add(name);
-      result.push({ name });
+      const selectors = [
+        '[data-testid="borrower-name"]',
+        '[aria-label^="Borrower"]',
+        "div.css-69i1ev p.MuiTypography-root",
+        "div[class*='css-69i1ev'] p",
+      ];
+      let name = "";
+      for (const selector of selectors) {
+        const candidate = card.locator(selector).first();
+        if (await candidate.count()) {
+          name = (await candidate.innerText().catch(() => "")).trim();
+          if (!name) name = (await candidate.getAttribute("aria-label"))?.replace(/^Borrower\\s*:?\\s*/i, "").trim() ?? "";
+          if (name) break;
+        }
+      }
+      if (name) result.push({ name });
     }
+    return result;
   }
 
-  async getBorrowers(): Promise<BorrowerSummary[]> {
+  async getBorrowers(options: {
+    maxScrollAttempts?: number;
+    maxConsecutiveNoGrowth?: number;
+    growthTimeoutMs?: number;
+  } = {}): Promise<BorrowerSummary[]> {
     const seen = new Set<string>();
     const result: BorrowerSummary[] = [];
-    const maxScrollAttempts = 30;
-    const maxConsecutiveNoGrowth = 3;
+    const maxScrollAttempts = options.maxScrollAttempts ?? 30;
+    const maxConsecutiveNoGrowth = options.maxConsecutiveNoGrowth ?? 3;
+    const growthTimeoutMs = options.growthTimeoutMs ?? 7_000;
     let consecutiveNoGrowth = 0;
 
-    await this.collectVisibleBorrowers(seen, result);
-    let previousCardCount = await this.page.locator(this.cardLocator).count();
-    logger.info(`Initial borrower cards loaded: ${previousCardCount}`);
+    const collect = async (): Promise<void> => {
+      for (const borrower of await this.getVisibleBorrowers()) {
+        const key = borrower.name?.normalize("NFKC").trim().toLocaleLowerCase("en");
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        result.push(borrower);
+      }
+    };
+
+    await collect();
+    logger.info(`Initial borrower cards loaded: ${await this.page.locator(this.cardLocator).count()}`);
 
     for (let attempt = 1; attempt <= maxScrollAttempts && consecutiveNoGrowth < maxConsecutiveNoGrowth; attempt += 1) {
+      const previousUniqueCount = result.length;
       await this.scrollToLoadMoreCards();
 
-      const grew = await expect.poll(async () => this.page.locator(this.cardLocator).count(), {
-        timeout: 7_000,
-        intervals: [250, 500, 1_000],
-      }).toBeGreaterThan(previousCardCount).then(() => true).catch(() => false);
+      await expect.poll(async () => {
+        await collect();
+        return result.length;
+      }, {
+        timeout: growthTimeoutMs,
+        intervals: [100, 250, 500],
+        message: "No additional unique borrower cards loaded",
+      }).toBeGreaterThan(previousUniqueCount).catch(() => undefined);
 
-      const currentCardCount = await this.page.locator(this.cardLocator).count();
-      await this.collectVisibleBorrowers(seen, result);
-
-      if (grew || currentCardCount > previousCardCount) {
-        logger.info(
-          `Loaded more borrower cards after scroll ${attempt}: ${previousCardCount} -> ${currentCardCount} (unique borrowers: ${result.length})`,
-        );
-        previousCardCount = currentCardCount;
+      await collect();
+      if (result.length > previousUniqueCount) {
+        logger.info(`Loaded borrower page after scroll ${attempt}: unique borrowers ${previousUniqueCount} -> ${result.length}`);
         consecutiveNoGrowth = 0;
       } else {
         consecutiveNoGrowth += 1;
-        logger.info(
-          `No new borrower cards after scroll ${attempt} (${consecutiveNoGrowth}/${maxConsecutiveNoGrowth}); currently ${currentCardCount} cards`,
-        );
+        logger.info(`No new borrower names after scroll ${attempt} (${consecutiveNoGrowth}/${maxConsecutiveNoGrowth})`);
       }
     }
 
