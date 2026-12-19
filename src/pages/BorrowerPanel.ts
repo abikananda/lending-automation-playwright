@@ -3,6 +3,13 @@ import type { Borrower } from '../models/Borrower';
 import { parseMonths, parseMoney, parseNumber, parsePercent } from '../utils/NumberUtils';
 import { logger } from '../utils/Logger';
 
+export class UncertainFinancialActionError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'UncertainFinancialActionError';
+  }
+}
+
 export class BorrowerPanel {
   private readonly panel: Locator;
   private static readonly PANEL_OPEN_TIMEOUT_MS = 5_000;
@@ -150,23 +157,30 @@ export class BorrowerPanel {
     await expect(button).toBeEnabled();
 
     // Financial action: click exactly once. Never retry this click automatically.
-    await button.click();
+    // From this point onward, any failure is financially ambiguous: the platform may
+    // have accepted the click even if the UI did not confirm the transition.
+    try {
+      await button.click();
 
-    // Confirm the click caused one of the known successful UI transitions without
-    // first waiting the global 30s timeout for a state that may never occur.
-    await expect
-      .poll(
-        async () => {
-          if ((await button.count()) === 0) return true;
-          if (!(await this.panel.isVisible().catch(() => false))) return true;
-          return button.isDisabled().catch(() => false);
-        },
-        {
-          timeout: BorrowerPanel.ADD_LOAN_CONFIRM_TIMEOUT_MS,
-          intervals: [100, 250, 500],
-          message: 'Add Loan click did not produce a confirmed UI state change',
-        },
-      )
-      .toBe(true);
+      await expect
+        .poll(
+          async () => {
+            if ((await button.count()) === 0) return true;
+            if (!(await this.panel.isVisible().catch(() => false))) return true;
+            return button.isDisabled().catch(() => false);
+          },
+          {
+            timeout: BorrowerPanel.ADD_LOAN_CONFIRM_TIMEOUT_MS,
+            intervals: [100, 250, 500],
+            message: 'Add Loan click did not produce a confirmed UI state change',
+          },
+        )
+        .toBe(true);
+    } catch (error) {
+      throw new UncertainFinancialActionError(
+        'Add Loan was invoked but its result could not be confirmed. Stop the workflow and reconcile the LenDenClub selection before continuing.',
+        { cause: error },
+      );
+    }
   }
 }
