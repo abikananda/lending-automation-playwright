@@ -263,7 +263,7 @@ export class LendingWorkflowService {
             if (error instanceof UncertainFinancialActionError) {
               throw new UncertainFinancialStateError(
                 'Financially uncertain Add Loan action for borrower ' + borrowerName +
-                  ' (loanId=' + borrower.loanId + ') in rule ' + rule +
+                  ' in rule ' + rule +
                   '. Workflow stopped; reconcile the LenDenClub selection before another run.',
                 { cause: error },
               );
