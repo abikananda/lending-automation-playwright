@@ -10,7 +10,7 @@ import type { Borrower } from '../models/Borrower';
 import type { EvaluationResponse } from '../models/EvaluationResponse';
 import type { BorrowerExecutionRecord, ExecutionReport } from '../models/ExecutionReport';
 import { matchNpaBorrower } from './NpaBorrowerMatcher';
-import { BorrowerPanel } from '../pages/BorrowerPanel';
+import { BorrowerPanel, UncertainFinancialActionError } from '../pages/BorrowerPanel';
 import { ManualLendingPage } from '../pages/ManualLendingPage';
 import { captureFailure } from '../utils/ScreenshotUtils';
 import { logger } from '../utils/Logger';
@@ -260,6 +260,14 @@ export class LendingWorkflowService {
               break;
             }
           } catch (error) {
+            if (error instanceof UncertainFinancialActionError) {
+              throw new UncertainFinancialStateError(
+                'Financially uncertain Add Loan action for borrower ' + borrowerName +
+                  ' (loanId=' + borrower.loanId + ') in rule ' + rule +
+                  '. Workflow stopped; reconcile the LenDenClub selection before another run.',
+                { cause: error },
+              );
+            }
             if (this.isFatalBrowserError(error)) throw error;
 
             if (this.isRuleEvaluationFailure(error)) {
