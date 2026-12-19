@@ -10,7 +10,7 @@ import type { Borrower } from '../models/Borrower';
 import type { EvaluationResponse } from '../models/EvaluationResponse';
 import type { BorrowerExecutionRecord, ExecutionReport } from '../models/ExecutionReport';
 import { matchNpaBorrower } from './NpaBorrowerMatcher';
-import { BorrowerPanel } from '../pages/BorrowerPanel';
+import { BorrowerPanel, UncertainFinancialActionError } from '../pages/BorrowerPanel';
 import { ManualLendingPage } from '../pages/ManualLendingPage';
 import { captureFailure } from '../utils/ScreenshotUtils';
 import { logger } from '../utils/Logger';
@@ -260,6 +260,14 @@ export class LendingWorkflowService {
               break;
             }
           } catch (error) {
+            if (error instanceof UncertainFinancialActionError) {
+              throw new UncertainFinancialStateError(
+                'Financially uncertain Add Loan action for borrower ' + borrowerName +
+                  ' in rule ' + rule +
+                  '. Workflow stopped; reconcile the LenDenClub selection before another run.',
+                { cause: error },
+              );
+            }
             if (this.isFatalBrowserError(error)) throw error;
 
             if (this.isRuleEvaluationFailure(error)) {
@@ -297,12 +305,15 @@ export class LendingWorkflowService {
           }
           this.throwIfBrowserClosed();
           await ui.setInvestmentAmount(ruleInvestmentAmount);
-          await ui.clickContinue();
           try {
+            // Continue commits the selected loans. Treat both a click failure and a
+            // missing success confirmation as uncertain because the platform may have
+            // accepted the financial action before the browser reported an error.
+            await ui.clickContinue();
             await ui.validateSuccess();
           } catch (error) {
             throw new UncertainFinancialStateError(
-              `Continue was clicked for rule ${rule}, but lending success could not be confirmed. Workflow stopped to avoid a duplicate financial action.`,
+              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.`,
               { cause: error },
             );
           }
