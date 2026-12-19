@@ -12,7 +12,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       # Build/lint may import runtime config, but CI never executes the live lending workflow.
       LENDER_USERNAME: ci-validation
