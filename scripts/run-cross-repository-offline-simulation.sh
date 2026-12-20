@@ -24,7 +24,7 @@ require_repo "$DASHBOARD_BACKEND" "pom.xml"
 require_repo "$DASHBOARD_FRONTEND" "package.json"
 
 echo "== 1/4 Playwright automation: offline unit and fixture tests =="
-(cd "$ROOT" && npm ci && npx playwright install chromium && npm run build && npm run test:unit)
+(cd "$ROOT" && npm ci && npm run build && npm run test:unit && npm run lint)
 
 echo "== 2/4 Risk engine: unit/integration tests =="
 (cd "$RISK_ENGINE" && if [[ -x ./mvnw ]]; then ./mvnw -B verify; else mvn -B verify; fi)
@@ -33,7 +33,7 @@ echo "== 3/4 Dashboard backend: unit/integration tests =="
 (cd "$DASHBOARD_BACKEND" && mvn -B verify)
 
 echo "== 4/4 Dashboard frontend: unit tests and production build =="
-(cd "$DASHBOARD_FRONTEND" && npm ci && npm test && npm run build)
+(cd "$DASHBOARD_FRONTEND" && npm install --no-audit --no-fund && npm test && npm run lint && npm run build)
 
 echo "OFFLINE CROSS-REPOSITORY SIMULATION CHECKS PASSED"
 echo "No LenDenClub login, live borrower browsing, Add Loan, Continue, or real-money action was invoked."
