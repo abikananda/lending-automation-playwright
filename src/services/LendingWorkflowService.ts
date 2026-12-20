@@ -238,7 +238,7 @@ export class LendingWorkflowService {
               logger.info(`Rule ${rule} investment amount established at ₹${ruleInvestmentAmount}`);
             }
 
-            investment.reserveAfterSuccessfulAddLoan(evaluation.investmentAmount);
+            investment.reserveForLoan(borrower.loanId, evaluation.investmentAmount);
             selectedLoanIds.add(borrower.loanId);
             invested += 1;
             ruleInvested += 1;
