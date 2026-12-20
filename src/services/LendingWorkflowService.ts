@@ -287,6 +287,7 @@ export class LendingWorkflowService {
               break;
             }
           } catch (error) {
+            if (error instanceof UncertainFinancialStateError) throw error;
             if (error instanceof UncertainFinancialActionError) {
               if (!borrower || !evaluation) {
                 throw new UncertainFinancialStateError(
