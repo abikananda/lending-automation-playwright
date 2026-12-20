@@ -267,7 +267,7 @@ export class LendingWorkflowService {
               try {
                 await this.persistenceService.recordUnknownInvestments(
                   lenderData.sessionId,
-                  records.filter((record) => record.rule === rule && record.loanId === borrower.loanId),
+                  records.filter((record) => record.rule === rule && record.loanId === selectedLoanId),
                 );
               } catch (unknownError) {
                 unknownPersistenceFailure = unknownError instanceof Error ? unknownError.message : String(unknownError);
