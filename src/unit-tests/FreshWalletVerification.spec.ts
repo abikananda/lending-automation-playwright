@@ -54,3 +54,28 @@ test.describe('fresh wallet verification (offline DOM fixtures)', () => {
     await expect(ui.readFreshWalletBalance('[data-testid="wallet-balance"]'))
       .rejects.toThrow('Could not uniquely parse fresh LenDenClub wallet balance');
   });
+
+
+test('reads the balance from the supplied LenDenClub wallet DOM structure', async ({ page }) => {
+  await page.setContent(`
+    <div class="MuiBox-root css-agvjgr">
+      <div class="MuiBox-root css-plzob1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h24v24H0z"></path></svg>
+        <span class="MuiBox-root css-9lsxhx">₹3,250.50</span>
+      </div>
+      <a class="MuiBox-root css-dia4wm" href="/more"><img alt="Profile" /></a>
+    </div>
+  `);
+  const ui = new ManualLendingPage(page);
+  expect(await ui.readFreshWalletBalance("div.MuiBox-root:has(> div.MuiBox-root > svg[viewBox=\"0 0 24 24\"]) > div.MuiBox-root > span.MuiBox-root")).toBe(3_250.5);
+});
+
+test('fails closed if the wallet selector matches more than one element', async ({ page }) => {
+  await page.setContent(`
+    <div class="MuiBox-root"><div class="MuiBox-root"><svg viewBox="0 0 24 24"></svg><span>₹100</span></div></div>
+    <div class="MuiBox-root"><div class="MuiBox-root"><svg viewBox="0 0 24 24"></svg><span>₹200</span></div></div>
+  `);
+  const ui = new ManualLendingPage(page);
+  await expect(ui.readFreshWalletBalance("div.MuiBox-root:has(> div.MuiBox-root > svg[viewBox=\"0 0 24 24\"]) > div.MuiBox-root > span.MuiBox-root"))
+    .rejects.toThrow('must match exactly one element');
+});
