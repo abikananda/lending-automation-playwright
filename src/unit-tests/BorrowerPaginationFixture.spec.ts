@@ -30,7 +30,7 @@ test.describe('borrower extraction and pagination fixtures', () => {
           if (loaded) return;
           loaded = true;
           document.querySelector('#borrowers').insertAdjacentHTML('beforeend',
-            `${card('Alex Kumar')}${card('Jane Doe')}`);
+            ${JSON.stringify(card('Alex Kumar') + card('Jane Doe'))});
         });
       </script>
     `);
