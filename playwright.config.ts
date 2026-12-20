@@ -16,6 +16,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: config.lendenClubUrl,
+    timezoneId: 'Asia/Kolkata',
     headless: config.headless,
     viewport: null,
     launchOptions: {
