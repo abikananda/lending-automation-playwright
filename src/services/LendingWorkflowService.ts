@@ -260,8 +260,18 @@ export class LendingWorkflowService {
                 records.filter((record) => record.rule === rule && record.loanId === borrower.loanId),
               );
             } catch (error) {
+              let unknownPersistenceFailure: string | undefined;
+              try {
+                await this.persistenceService.recordUnknownInvestments(
+                  lenderData.sessionId,
+                  records.filter((record) => record.rule === rule && record.loanId === borrower.loanId),
+                );
+              } catch (unknownError) {
+                unknownPersistenceFailure = unknownError instanceof Error ? unknownError.message : String(unknownError);
+                logger.error(`Could not persist UNKNOWN fallback for selected loan ${borrower.loanId}: ${unknownPersistenceFailure}`);
+              }
               throw new UncertainFinancialStateError(
-                `Loan ${borrower.loanId} was selected in LenDenClub but its INITIATED reservation could not be persisted. Stop and reconcile before another run: ${error instanceof Error ? error.message : String(error)}`,
+                `Loan ${borrower.loanId} was selected in LenDenClub but its INITIATED reservation could not be confirmed. Stop and reconcile before another run: ${error instanceof Error ? error.message : String(error)}${unknownPersistenceFailure ? `. UNKNOWN fallback persistence also failed: ${unknownPersistenceFailure}` : '. UNKNOWN fallback was recorded for reconciliation.'}`,
                 { cause: error },
               );
             }
