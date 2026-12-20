@@ -254,6 +254,17 @@ export class LendingWorkflowService {
               evaluation,
               investmentAmount: evaluation.investmentAmount,
             });
+            try {
+              await this.persistenceService.recordInitiatedInvestments(
+                lenderData.sessionId,
+                records.filter((record) => record.rule === rule && record.loanId === borrower.loanId),
+              );
+            } catch (error) {
+              throw new UncertainFinancialStateError(
+                `Loan ${borrower.loanId} was selected in LenDenClub but its INITIATED reservation could not be persisted. Stop and reconcile before another run: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error },
+              );
+            }
             await panel.close();
 
             if (!investment.canFundAnotherInvestment()) {
