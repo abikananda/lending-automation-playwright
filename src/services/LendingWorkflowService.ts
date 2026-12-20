@@ -312,8 +312,16 @@ export class LendingWorkflowService {
             await ui.clickContinue();
             await ui.validateSuccess();
           } catch (error) {
+            const selectedForRule = records.filter((record) => record.rule === rule && record.status === 'SELECTED');
+            let persistenceFailure: string | undefined;
+            try {
+              await this.persistenceService.recordUnknownInvestments(lenderData.sessionId, selectedForRule);
+            } catch (persistError) {
+              persistenceFailure = persistError instanceof Error ? persistError.message : String(persistError);
+              logger.error(`Unable to persist UNKNOWN investment outcome for rule ${rule}: ${persistenceFailure}`);
+            }
             throw new UncertainFinancialStateError(
-              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.`,
+              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.${persistenceFailure ? ` UNKNOWN status persistence also failed: ${persistenceFailure}` : ' Ambiguous investments were recorded as UNKNOWN for reconciliation.'}`,
               { cause: error },
             );
           }
