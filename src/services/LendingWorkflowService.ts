@@ -286,10 +286,24 @@ export class LendingWorkflowService {
             }
           } catch (error) {
             if (error instanceof UncertainFinancialActionError) {
+              const uncertainRecord: BorrowerExecutionRecord = {
+                rule,
+                loanId: borrower.loanId,
+                borrowerName: borrower.name,
+                status: 'SELECTED',
+                evaluation,
+                investmentAmount: evaluation.investmentAmount,
+              };
+              records.push(uncertainRecord);
+              let persistenceFailure: string | undefined;
+              try {
+                await this.persistenceService.recordUnknownInvestments(lenderData.sessionId, [uncertainRecord]);
+              } catch (persistError) {
+                persistenceFailure = persistError instanceof Error ? persistError.message : String(persistError);
+                logger.error(`Could not persist UNKNOWN after uncertain Add Loan action loanId=${borrower.loanId}: ${persistenceFailure}`);
+              }
               throw new UncertainFinancialStateError(
-                'Financially uncertain Add Loan action for borrower ' + borrowerName +
-                  ' in rule ' + rule +
-                  '. Workflow stopped; reconcile the LenDenClub selection before another run.',
+                `Financially uncertain Add Loan action for borrower ${borrowerName} in rule ${rule}. Workflow stopped; reconcile the LenDenClub selection before another run.${persistenceFailure ? ` UNKNOWN persistence also failed: ${persistenceFailure}` : ' The loan was recorded as UNKNOWN for reconciliation.'}`,
                 { cause: error },
               );
             }
