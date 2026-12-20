@@ -30,6 +30,8 @@ export const config = {
   slowMo: numberEnv('SLOW_MO', 100),
   apiTimeout: numberEnv('API_TIMEOUT', 30_000),
   uiTimeout: numberEnv('UI_TIMEOUT', 30_000),
+  // Exact LenDenClub DOM selector must be configured after inspecting the authenticated wallet UI.
+  walletBalanceSelector: process.env.WALLET_BALANCE_SELECTOR?.trim() ?? '',
   lendingSuccessUrlPattern: required('LENDING_SUCCESS_URL_PATTERN', 'manual-lending-success'),
   backendHealthPath: required('BACKEND_HEALTH_PATH', '/actuator/health'),
   lenderDataPath: required('LENDER_DATA_PATH', '/api/lender/data'),

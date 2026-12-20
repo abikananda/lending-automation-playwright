@@ -1,0 +1,83 @@
+name: Cross-repository offline lending simulation
+
+on:
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-lending-simulation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-simulation:
+    name: Four-repository offline simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout automation repository
+        uses: actions/checkout@v4
+        with:
+          repository: abikananda/lending-automation-playwright
+          ref: feature/financial-safety-controls
+          path: lending-automation-playwright
+
+      - name: Checkout risk engine matching branch
+        uses: actions/checkout@v4
+        with:
+          repository: abikananda/lendenclub-risk-engine
+          ref: feature/financial-safety-controls
+          path: lendenclub-risk-engine
+
+      - name: Checkout dashboard backend matching branch
+        uses: actions/checkout@v4
+        with:
+          repository: abikananda/lending-dashboard-backend
+          ref: feature/financial-safety-controls
+          path: lending-dashboard-backend
+
+      - name: Checkout dashboard frontend matching branch
+        uses: actions/checkout@v4
+        with:
+          repository: abikananda/lending-dashboard-frontend
+          ref: feature/financial-safety-controls
+          path: lending-dashboard-frontend
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Install Chromium for Playwright offline tests
+        working-directory: lending-automation-playwright
+        run: npm ci && npx playwright install --with-deps chromium
+
+      - name: Install Chrome for Angular/Karma tests
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Run all four repository suites
+        run: bash lending-automation-playwright/scripts/run-cross-repository-offline-simulation.sh
+
+      - name: Upload simulation test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-lending-simulation-reports
+          path: |
+            lending-automation-playwright/test-results/
+            lending-automation-playwright/playwright-report/
+            lendenclub-risk-engine/target/surefire-reports/
+            lending-dashboard-backend/target/surefire-reports/
+            lending-dashboard-frontend/coverage/
+          if-no-files-found: ignore
+          retention-days: 14

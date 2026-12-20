@@ -251,6 +251,30 @@ export class ManualLendingPage {
     return panel;
   }
 
+  /**
+   * Read the current platform wallet from an explicitly configured, verified DOM selector.
+   * No configured selector, hidden element, or unparseable currency value is a hard stop.
+   */
+  async readFreshWalletBalance(selector: string): Promise<number> {
+    if (!selector?.trim()) {
+      throw new Error('Fresh wallet verification is not configured. Set WALLET_BALANCE_SELECTOR to the verified LenDenClub available-wallet element; refusing to lend.');
+    }
+    const balance = this.page.locator(selector.trim()).first();
+    await expect(balance, 'Fresh LenDenClub wallet balance must be visible').toBeVisible();
+    const raw = (await balance.innerText()).trim();
+    const normalized = raw.replace(/,/g, '');
+    const numericValues = normalized.match(/\d+(?:\.\d{1,2})?/g) ?? [];
+    if (numericValues.length !== 1) {
+      throw new Error(`Could not uniquely parse fresh LenDenClub wallet balance from selector ${selector}: ${raw}`);
+    }
+    const amount = Number(numericValues[0]);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`Invalid fresh LenDenClub wallet balance: ${raw}`);
+    }
+    logger.info(`Fresh LenDenClub wallet verified: ₹${amount}`);
+    return amount;
+  }
+
   async setInvestmentAmount(targetAmount: number): Promise<void> {
     const input = this.page.locator(".MuiSlider-thumb input[type='range']").first();
     await expect(input).toBeVisible();

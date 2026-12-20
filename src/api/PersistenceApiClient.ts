@@ -28,7 +28,9 @@ export class PersistenceApiClient extends BaseApiClient {
   }
 
   async saveInvestment(data: unknown): Promise<void> {
-    if (!config.persistence.investment) return;
+    if (!config.persistence.investment) {
+      throw new Error('Investment persistence endpoint is not configured; refusing to treat a financial outcome as recorded');
+    }
     this.logApiRequest('POST', config.persistence.investment, 'SAVE_INVESTMENT');
     // Financial bookkeeping for an already-confirmed browser action: never retry automatically.
     await this.postFinancial(config.persistence.investment, data);

@@ -66,6 +66,8 @@ export class LendingWorkflowService {
     const investment = new InvestmentService(lenderData.lender);
     const borrowerService = new BorrowerService(this.evaluationApi, this.persistenceApi);
     const ui = new ManualLendingPage(this.page);
+    // The API wallet amount may be stale. Require a fresh, visible platform balance before any loan selection.
+    investment.refreshWalletBalance(await ui.readFreshWalletBalance(config.walletBalanceSelector));
     const records: BorrowerExecutionRecord[] = [];
     const errors: string[] = [];
     const selectedLoanIds = new Set<string>();
@@ -147,10 +149,12 @@ export class LendingWorkflowService {
           );
 
           let panel;
+          let borrower: Borrower | undefined;
+          let evaluation: EvaluationResponse | undefined;
           try {
             this.throwIfBrowserClosed();
             panel = await this.openBorrowerCard(visibleBorrower.card);
-            const borrower = await panel.extractBorrower();
+            borrower = await panel.extractBorrower();
             borrower.repeated = this.ruleService.getUiOptions(rule).repeated;
             ruleParsedBorrowers += 1;
             logger.info(
@@ -176,7 +180,7 @@ export class LendingWorkflowService {
               continue;
             }
 
-            const evaluation = await borrowerService.evaluate(lenderData.sessionId, rule, borrower);
+            evaluation = await borrowerService.evaluate(lenderData.sessionId, rule, borrower);
             this.validateEvaluationIdentity(evaluation, borrower, lenderData.sessionId, rule);
             evaluated += 1;
 
@@ -230,6 +234,8 @@ export class LendingWorkflowService {
               );
             }
 
+            // Re-read the live balance immediately before every financial Add Loan action.
+            investment.refreshWalletBalance(await ui.readFreshWalletBalance(config.walletBalanceSelector));
             investment.validateInvestmentAmount(evaluation.investmentAmount);
             await panel.addLoan();
 
@@ -238,10 +244,11 @@ export class LendingWorkflowService {
               logger.info(`Rule ${rule} investment amount established at ₹${ruleInvestmentAmount}`);
             }
 
-            investment.reserveAfterSuccessfulAddLoan(evaluation.investmentAmount);
+            investment.reserveForLoan(borrower.loanId, evaluation.investmentAmount);
             selectedLoanIds.add(borrower.loanId);
             invested += 1;
             ruleInvested += 1;
+            const selectedLoanId = borrower.loanId;
             records.push({
               rule,
               loanId: borrower.loanId,
@@ -250,6 +257,27 @@ export class LendingWorkflowService {
               evaluation,
               investmentAmount: evaluation.investmentAmount,
             });
+            try {
+              await this.persistenceService.recordInitiatedInvestments(
+                lenderData.sessionId,
+                records.filter((record) => record.rule === rule && record.loanId === selectedLoanId),
+              );
+            } catch (error) {
+              let unknownPersistenceFailure: string | undefined;
+              try {
+                await this.persistenceService.recordUnknownInvestments(
+                  lenderData.sessionId,
+                  records.filter((record) => record.rule === rule && record.loanId === selectedLoanId),
+                );
+              } catch (unknownError) {
+                unknownPersistenceFailure = unknownError instanceof Error ? unknownError.message : String(unknownError);
+                logger.error(`Could not persist UNKNOWN fallback for selected loan ${selectedLoanId}: ${unknownPersistenceFailure}`);
+              }
+              throw new UncertainFinancialStateError(
+                `Loan ${borrower.loanId} was selected in LenDenClub but its INITIATED reservation could not be confirmed. Stop and reconcile before another run: ${error instanceof Error ? error.message : String(error)}${unknownPersistenceFailure ? `. UNKNOWN fallback persistence also failed: ${unknownPersistenceFailure}` : '. UNKNOWN fallback was recorded for reconciliation.'}`,
+                { cause: error },
+              );
+            }
             await panel.close();
 
             if (!investment.canFundAnotherInvestment()) {
@@ -260,11 +288,32 @@ export class LendingWorkflowService {
               break;
             }
           } catch (error) {
+            if (error instanceof UncertainFinancialStateError) throw error;
             if (error instanceof UncertainFinancialActionError) {
+              if (!borrower || !evaluation) {
+                throw new UncertainFinancialStateError(
+                  'Add Loan outcome is uncertain but borrower identity or approved amount is unavailable. Stop and reconcile the LenDenClub page before another run.',
+                  { cause: error },
+                );
+              }
+              const uncertainRecord: BorrowerExecutionRecord = {
+                rule,
+                loanId: borrower.loanId,
+                borrowerName: borrower.name,
+                status: 'SELECTED',
+                evaluation,
+                investmentAmount: evaluation.investmentAmount,
+              };
+              records.push(uncertainRecord);
+              let persistenceFailure: string | undefined;
+              try {
+                await this.persistenceService.recordUnknownInvestments(lenderData.sessionId, [uncertainRecord]);
+              } catch (persistError) {
+                persistenceFailure = persistError instanceof Error ? persistError.message : String(persistError);
+                logger.error(`Could not persist UNKNOWN after uncertain Add Loan action loanId=${borrower.loanId}: ${persistenceFailure}`);
+              }
               throw new UncertainFinancialStateError(
-                'Financially uncertain Add Loan action for borrower ' + borrowerName +
-                  ' in rule ' + rule +
-                  '. Workflow stopped; reconcile the LenDenClub selection before another run.',
+                `Financially uncertain Add Loan action for borrower ${borrowerName} in rule ${rule}. Workflow stopped; reconcile the LenDenClub selection before another run.${persistenceFailure ? ` UNKNOWN persistence also failed: ${persistenceFailure}` : ' The loan was recorded as UNKNOWN for reconciliation.'}`,
                 { cause: error },
               );
             }
@@ -312,8 +361,16 @@ export class LendingWorkflowService {
             await ui.clickContinue();
             await ui.validateSuccess();
           } catch (error) {
+            const selectedForRule = records.filter((record) => record.rule === rule && record.status === 'SELECTED');
+            let persistenceFailure: string | undefined;
+            try {
+              await this.persistenceService.recordUnknownInvestments(lenderData.sessionId, selectedForRule);
+            } catch (persistError) {
+              persistenceFailure = persistError instanceof Error ? persistError.message : String(persistError);
+              logger.error(`Unable to persist UNKNOWN investment outcome for rule ${rule}: ${persistenceFailure}`);
+            }
             throw new UncertainFinancialStateError(
-              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.`,
+              `Continue was invoked for rule ${rule}, but the final lending outcome could not be confirmed. Workflow stopped; reconcile the LenDenClub transaction before another run.${persistenceFailure ? ` UNKNOWN status persistence also failed: ${persistenceFailure}` : ' Ambiguous investments were recorded as UNKNOWN for reconciliation.'}`,
               { cause: error },
             );
           }
