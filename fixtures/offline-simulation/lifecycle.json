@@ -1,0 +1,38 @@
+{
+  "fixtureOnly": true,
+  "environment": "offline",
+  "sessionId": "OFFLINE-SESSION",
+  "lender": {
+    "lenderId": "OFFLINE-LENDER",
+    "walletAmount": 1000,
+    "freshWalletAmount": 900,
+    "currency": "INR"
+  },
+  "borrowers": [
+    {
+      "loanId": "LC-LOAN-1001",
+      "name": "Offline Test Borrower",
+      "decision": "INVEST",
+      "investmentAmount": 250
+    },
+    {
+      "loanId": "LC-LOAN-1001",
+      "name": "Offline Test Borrower duplicate card",
+      "decision": "SKIP",
+      "reason": "Stable loan ID already processed"
+    },
+    {
+      "loanId": "LC-LOAN-1002",
+      "name": "Offline Wallet Boundary Borrower",
+      "decision": "SKIP",
+      "reason": "Fresh wallet below requested amount"
+    }
+  ],
+  "expected": {
+    "successfulInvestments": 1,
+    "duplicateInvestments": 0,
+    "unknownInvestmentsRequireManualReconciliation": true,
+    "realLenDenClubRequests": 0,
+    "realMoneyMovements": 0
+  }
+}
