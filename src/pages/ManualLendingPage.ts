@@ -180,7 +180,7 @@ export class ManualLendingPage {
         const candidate = card.locator(selector).first();
         if (await candidate.count()) {
           name = (await candidate.innerText().catch(() => "")).trim();
-          if (!name) name = (await candidate.getAttribute("aria-label"))?.replace(/^Borrower\\s*:?\\s*/i, "").trim() ?? "";
+          if (!name) name = (await candidate.getAttribute("aria-label"))?.replace(/^Borrower\s*:?\s*/i, "").trim() ?? "";
           if (name) break;
         }
       }
