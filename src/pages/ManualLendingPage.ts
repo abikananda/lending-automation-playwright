@@ -259,16 +259,15 @@ export class ManualLendingPage {
     if (!selector?.trim()) {
       throw new Error('Fresh wallet verification is not configured. Set WALLET_BALANCE_SELECTOR to the verified LenDenClub available-wallet element; refusing to lend.');
     }
-    const balance = this.page.locator(selector).first();
+    const balance = this.page.locator(selector.trim()).first();
     await expect(balance, 'Fresh LenDenClub wallet balance must be visible').toBeVisible();
     const raw = (await balance.innerText()).trim();
     const normalized = raw.replace(/,/g, '');
-    const match = normalized.match(/(?:₹|INR\s*)\s*(\d+(?:\.\d{1,2})?)/i)
-      ?? normalized.match(/(\d+(?:\.\d{1,2})?)/);
-    if (!match?.[1]) {
-      throw new Error(`Could not parse fresh LenDenClub wallet balance from selector ${selector}: ${raw}`);
+    const numericValues = normalized.match(/\d+(?:\.\d{1,2})?/g) ?? [];
+    if (numericValues.length !== 1) {
+      throw new Error(`Could not uniquely parse fresh LenDenClub wallet balance from selector ${selector}: ${raw}`);
     }
-    const amount = Number(match[1]);
+    const amount = Number(numericValues[0]);
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error(`Invalid fresh LenDenClub wallet balance: ${raw}`);
     }
