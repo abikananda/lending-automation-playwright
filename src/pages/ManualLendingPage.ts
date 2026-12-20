@@ -259,7 +259,11 @@ export class ManualLendingPage {
     if (!selector?.trim()) {
       throw new Error('Fresh wallet verification is not configured. Set WALLET_BALANCE_SELECTOR to the verified LenDenClub available-wallet element; refusing to lend.');
     }
-    const balance = this.page.locator(selector.trim()).first();
+    const balance = this.page.locator(selector.trim());
+    const matchCount = await balance.count();
+    if (matchCount !== 1) {
+      throw new Error(`Fresh LenDenClub wallet selector must match exactly one element; matched ${matchCount}: ${selector}`);
+    }
     await expect(balance, 'Fresh LenDenClub wallet balance must be visible').toBeVisible();
     const raw = (await balance.innerText()).trim();
     const normalized = raw.replace(/,/g, '');
