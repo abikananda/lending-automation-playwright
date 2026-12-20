@@ -27,7 +27,7 @@ The fixture in fixtures/offline-simulation/lifecycle.json is synthetic and conta
 
 Check out the four repositories as sibling directories (or set RISK_ENGINE_DIR, DASHBOARD_BACKEND_DIR, and DASHBOARD_FRONTEND_DIR), then run:
 
-    ./scripts/run-cross-repository-offline-simulation.sh
+    bash scripts/run-cross-repository-offline-simulation.sh
 
 The runner invokes only offline unit/integration tests and builds. It intentionally does not invoke npm run auth or the live lending spec in the Playwright automation repository.
 
