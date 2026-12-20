@@ -66,6 +66,8 @@ export class LendingWorkflowService {
     const investment = new InvestmentService(lenderData.lender);
     const borrowerService = new BorrowerService(this.evaluationApi, this.persistenceApi);
     const ui = new ManualLendingPage(this.page);
+    // The API wallet amount may be stale. Require a fresh, visible platform balance before any loan selection.
+    investment.refreshWalletBalance(await ui.readFreshWalletBalance(config.walletBalanceSelector));
     const records: BorrowerExecutionRecord[] = [];
     const errors: string[] = [];
     const selectedLoanIds = new Set<string>();
@@ -230,6 +232,8 @@ export class LendingWorkflowService {
               );
             }
 
+            // Re-read the live balance immediately before every financial Add Loan action.
+            investment.refreshWalletBalance(await ui.readFreshWalletBalance(config.walletBalanceSelector));
             investment.validateInvestmentAmount(evaluation.investmentAmount);
             await panel.addLoan();
 
