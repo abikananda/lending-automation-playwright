@@ -263,8 +263,8 @@ export class ManualLendingPage {
     await expect(balance, 'Fresh LenDenClub wallet balance must be visible').toBeVisible();
     const raw = (await balance.innerText()).trim();
     const normalized = raw.replace(/,/g, '');
-    const match = normalized.match(/(?:₹|INR\\s*)\\s*(\\d+(?:\\.\\d{1,2})?)/i)
-      ?? normalized.match(/(\\d+(?:\\.\\d{1,2})?)/);
+    const match = normalized.match(/(?:₹|INR\s*)\s*(\d+(?:\.\d{1,2})?)/i)
+      ?? normalized.match(/(\d+(?:\.\d{1,2})?)/);
     if (!match?.[1]) {
       throw new Error(`Could not parse fresh LenDenClub wallet balance from selector ${selector}: ${raw}`);
     }
