@@ -51,3 +51,26 @@ test('stops the report when a confirmed investment cannot be recorded', async ()
   await expect(new PersistenceService(api).result(report)).rejects.toThrow('manual reconciliation required');
   expect(reportCalls).toBe(0);
 });
+
+
+test('persists selected loans as UNKNOWN when the platform outcome is ambiguous', async () => {
+  const calls: unknown[] = [];
+  const api = {
+    saveInvestment: async (payload: unknown) => { calls.push(payload); },
+    saveResult: async () => undefined,
+  } as unknown as PersistenceApiClient;
+  const selected = [
+    { rule: 'Bulk Lenders', loanId: 'LOAN-1', status: 'SELECTED' as const, investmentAmount: 250 },
+    { rule: 'Bulk Lenders', loanId: 'LOAN-2', status: 'SKIPPED' as const, investmentAmount: 250 },
+  ];
+
+  await new PersistenceService(api).recordUnknownInvestments('SESSION-1', selected);
+
+  expect(calls).toEqual([{
+    sessionId: 'SESSION-1',
+    loanId: 'LOAN-1',
+    investmentAmount: 250,
+    status: 'UNKNOWN',
+    message: 'Continue was invoked but platform outcome could not be confirmed; manual reconciliation required. rule=Bulk Lenders',
+  }]);
+});
