@@ -24,7 +24,7 @@ require_repo "$DASHBOARD_BACKEND" "pom.xml"
 require_repo "$DASHBOARD_FRONTEND" "package.json"
 
 echo "== 1/4 Playwright automation: offline unit and fixture tests =="
-(cd "$ROOT" && npm ci && npm run build && npm run test:unit && npm run lint)
+(cd "$ROOT" && npm ci && npm run build && LENDER_USERNAME=offline-simulation BACKEND_API_KEY=offline-simulation npm run test:unit && npm run lint)
 
 echo "== 2/4 Risk engine: unit/integration tests =="
 (cd "$RISK_ENGINE" && if [[ -x ./mvnw ]]; then ./mvnw -B verify; else mvn -B verify; fi)
