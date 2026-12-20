@@ -43,7 +43,7 @@ test.describe('fresh wallet verification (offline DOM fixtures)', () => {
     await page.setContent('<div data-testid="wallet-balance">Balance unavailable</div>');
     const ui = new ManualLendingPage(page);
     await expect(ui.readFreshWalletBalance('[data-testid="wallet-balance"]'))
-      .rejects.toThrow('Could not parse fresh LenDenClub wallet balance');
+      .rejects.toThrow('Could not uniquely parse fresh LenDenClub wallet balance');
   });
 });
 
