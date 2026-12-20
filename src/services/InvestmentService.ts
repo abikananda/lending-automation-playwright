@@ -5,12 +5,27 @@ export class InvestmentService {
   static readonly MINIMUM_INVESTMENT_AMOUNT = 250;
 
   private totalInvestment = 0;
+  private verifiedWalletAmount: number;
   private readonly reservedLoanIds = new Set<string>();
 
-  constructor(private readonly lender: Lender) {}
+  constructor(private readonly lender: Lender) {
+    this.verifiedWalletAmount = lender.walletAmount;
+    if (!Number.isFinite(lender.walletAmount) || lender.walletAmount < 0) {
+      throw new Error('Configured wallet amount is invalid; refusing lending workflow');
+    }
+  }
+
+  /** Never increase the configured wallet ceiling from a UI observation; only lower it. */
+  refreshWalletBalance(freshBalance: number): void {
+    if (!Number.isFinite(freshBalance) || freshBalance < 0) {
+      throw new Error('Fresh wallet balance is invalid; refusing lending workflow');
+    }
+    this.verifiedWalletAmount = Math.min(this.verifiedWalletAmount, freshBalance);
+    logger.info(`Wallet ceiling refreshed conservatively: ₹${this.verifiedWalletAmount}`);
+  }
 
   get remainingWallet(): number {
-    return this.lender.walletAmount - this.totalInvestment;
+    return this.verifiedWalletAmount - this.totalInvestment;
   }
 
   get investedAmount(): number {
