@@ -26,6 +26,27 @@ export class PersistenceService {
     await this.api.saveInvestment(data);
   }
 
+  async recordInitiatedInvestments(sessionId: string, records: BorrowerExecutionRecord[]): Promise<void> {
+    const failures: string[] = [];
+    for (const record of records) {
+      if (record.status !== 'SELECTED' || !record.loanId || record.investmentAmount === undefined) continue;
+      try {
+        await this.api.saveInvestment({
+          sessionId,
+          loanId: record.loanId,
+          investmentAmount: record.investmentAmount,
+          status: 'INITIATED',
+          message: `Loan selected in LenDenClub UI; awaiting final Continue confirmation. rule=${record.rule}`,
+        });
+      } catch (error) {
+        failures.push(`${record.loanId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(`Could not persist all initiated investment reservations: ${failures.join('; ')}`);
+    }
+  }
+
   async recordFinalizedInvestments(sessionId: string, records: BorrowerExecutionRecord[]): Promise<void> {
     const failures: string[] = [];
 
