@@ -17,6 +17,14 @@ The Playwright automation unit suite exercises the real automation-layer service
 
 The fixture in fixtures/offline-simulation/lifecycle.json is synthetic and contains no personal or production data.
 
+## Prerequisites
+
+- Node.js 20 or 22 and npm.
+- Java 17 for the risk engine and Java 21 for the dashboard backend.
+- Maven (the risk engine wrapper is used when present).
+- Chromium for Playwright unit tests; the runner installs it locally.
+- Docker only if a repository test profile enables Testcontainers.
+
 ## Run one repository
 
     npm ci
