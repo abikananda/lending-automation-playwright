@@ -46,3 +46,11 @@ test.describe('fresh wallet verification (offline DOM fixtures)', () => {
       .rejects.toThrow('Could not parse fresh LenDenClub wallet balance');
   });
 });
+
+
+  test('fails closed when the selected element contains multiple numeric values', async ({ page }) => {
+    await page.setContent('<div data-testid="wallet-balance">Wallet 3,250.00 of 5,000.00</div>');
+    const ui = new ManualLendingPage(page);
+    await expect(ui.readFreshWalletBalance('[data-testid="wallet-balance"]'))
+      .rejects.toThrow('Could not uniquely parse fresh LenDenClub wallet balance');
+  });
