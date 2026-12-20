@@ -149,10 +149,12 @@ export class LendingWorkflowService {
           );
 
           let panel;
+          let borrower: Borrower | undefined;
+          let evaluation: EvaluationResponse | undefined;
           try {
             this.throwIfBrowserClosed();
             panel = await this.openBorrowerCard(visibleBorrower.card);
-            const borrower = await panel.extractBorrower();
+            borrower = await panel.extractBorrower();
             borrower.repeated = this.ruleService.getUiOptions(rule).repeated;
             ruleParsedBorrowers += 1;
             logger.info(
@@ -178,7 +180,7 @@ export class LendingWorkflowService {
               continue;
             }
 
-            const evaluation = await borrowerService.evaluate(lenderData.sessionId, rule, borrower);
+            evaluation = await borrowerService.evaluate(lenderData.sessionId, rule, borrower);
             this.validateEvaluationIdentity(evaluation, borrower, lenderData.sessionId, rule);
             evaluated += 1;
 
@@ -286,6 +288,12 @@ export class LendingWorkflowService {
             }
           } catch (error) {
             if (error instanceof UncertainFinancialActionError) {
+              if (!borrower || !evaluation) {
+                throw new UncertainFinancialStateError(
+                  'Add Loan outcome is uncertain but borrower identity or approved amount is unavailable. Stop and reconcile the LenDenClub page before another run.',
+                  { cause: error },
+                );
+              }
               const uncertainRecord: BorrowerExecutionRecord = {
                 rule,
                 loanId: borrower.loanId,
